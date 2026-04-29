@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Outlook VSTO アドイン — 実装ガイド</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+JP:wght@300;400;700&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2128;
+    --border: #30363d;
+    --accent: #58a6ff;
+    --accent2: #3fb950;
+    --warn: #d29922;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --code-bg: #0d1117;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 300;
+    line-height: 1.7;
+    min-height: 100vh;
+  }
+
+  /* ヘッダー */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 2rem 2.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    position: sticky;
+    top: 0;
+    background: rgba(13,17,23,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+
+  header .icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  header h1 {
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  header span {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-left: auto;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  /* レイアウト */
+  .container {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 3rem 2rem 6rem;
+  }
+
+  /* ステップ */
+  .step {
+    margin-bottom: 3rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .step-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.2rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .step-num {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #000;
+    font-size: 0.8rem;
+    font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  .step-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    letter-spacing: 0.01em;
+  }
+
+  .step-body {
+    padding: 1.5rem;
+  }
+
+  .step-body p {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin-bottom: 1rem;
+  }
+
+  /* コードブロック */
+  .code-block {
+    position: relative;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .code-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .code-lang {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .copy-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    padding: 0.3rem 0.8rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex; align-items: center; gap: 0.4rem;
+  }
+
+  .copy-btn:hover {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+
+  .copy-btn.copied {
+    background: var(--accent2);
+    color: #000;
+    border-color: var(--accent2);
+  }
+
+  pre {
+    padding: 1.2rem 1.5rem;
+    overflow-x: auto;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.82rem;
+    line-height: 1.7;
+    color: var(--text);
+  }
+
+  /* シンタックスハイライト */
+  .kw  { color: #ff7b72; }
+  .cm  { color: #8b949e; font-style: italic; }
+  .st  { color: #a5d6ff; }
+  .nm  { color: #79c0ff; }
+  .cl  { color: #ffa657; }
+  .fn  { color: #d2a8ff; }
+
+  /* 注意書き */
+  .note {
+    display: flex;
+    gap: 0.8rem;
+    background: rgba(210,153,34,0.1);
+    border: 1px solid rgba(210,153,34,0.3);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    font-size: 0.85rem;
+    color: #e3b341;
+    margin-top: 1rem;
+  }
+
+  .note-icon { flex-shrink: 0; font-size: 1rem; }
+
+  /* キーワードリスト */
+  .kw-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    font-family: 'IBM Plex Mono', monospace;
+    margin-top: 0.5rem;
+  }
+
+  .kw-table th {
+    text-align: left;
+    padding: 0.5rem 1rem;
+    background: var(--surface2);
+    color: var(--text-muted);
+    font-weight: 400;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .kw-table td {
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .kw-table tr:last-child td { border-bottom: none; }
+
+  .tag {
+    display: inline-block;
+    background: rgba(88,166,255,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(88,166,255,0.3);
+    border-radius: 4px;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.75rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="icon">📧</div>
+  <h1>Outlook VSTO アドイン — 件名キーワード → X-Header 付与</h1>
+  <span>Visual Studio 2022 / .NET Framework 4.8</span>
+</header>
+
+<div class="container">
+
+  <!-- Step 1 -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">1</div>
+      <div class="step-title">ThisAddIn.cs — メインコード</div>
+    </div>
+    <div class="step-body">
+      <p>既存の ThisAddIn.cs を全選択（Ctrl+A）して削除し、以下を貼り付けて Ctrl+S で保存します。</p>
+      <div class="code-block">
+        <div class="code-toolbar">
+          <span class="code-lang">C#</span>
+          <button class="copy-btn" onclick="copyCode(this)">
+            <span>📋</span> コピー
+          </button>
+        </div>
+        <pre id="code-main">using System;
+using System.Collections.Generic;
+using Outlook = Microsoft.Office.Interop.Outlook;
+
+namespace OutlookHeaderAddIn
+{
+    public partial class ThisAddIn
+    {
+        // ★キーワードとヘッダー値の定義★
+        private static readonly Dictionary&lt;string, string&gt; KeywordHeaders
+            = new Dictionary&lt;string, string&gt;(StringComparer.OrdinalIgnoreCase)
+        {
+            { "社外秘",  "confidential" },
+            { "重要",    "important"    },
+            { "請求書",  "invoice"      },
+            { "URGENT",  "urgent"       },
+        };
+
+        private void ThisAddIn_Startup(object sender, EventArgs e)
+        {
+            Application.ItemSend +=
+                new Outlook.ApplicationEvents_11_ItemSendEventHandler(Application_ItemSend);
+        }
+
+        private void Application_ItemSend(object item, ref bool cancel)
+        {
+            if (item is not Outlook.MailItem mail)
+                return;
+
+            string subject = mail.Subject ?? string.Empty;
+
+            foreach (var kv in KeywordHeaders)
+            {
+                if (subject.Contains(kv.Key))
+                {
+                    try
+                    {
+                        SetInternetHeader(mail, "X-Mail-Category", kv.Value);
+                        SetInternetHeader(mail, "X-Keyword-Source", kv.Key);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Header error: {ex.Message}");
+                    }
+                    break;
+                }
+            }
+        }
+
+        private static void SetInternetHeader(
+            Outlook.MailItem mail, string headerName, string headerValue)
+        {
+            const string schema =
+                "http://schemas.microsoft.com/mapi/string/" +
+                "{00020386-0000-0000-C000-000000000046}/";
+
+            mail.PropertyAccessor.SetProperty(schema + headerName, headerValue);
+        }
+
+        private void ThisAddIn_Shutdown(object sender, EventArgs e)
+        {
+            Application.ItemSend -= Application_ItemSend;
+        }
+
+        #region VSTO で生成されたコード
+        private void InternalStartup()
+        {
+            this.Startup  += new EventHandler(ThisAddIn_Startup);
+            this.Shutdown += new EventHandler(ThisAddIn_Shutdown);
+        }
+        #endregion
+    }
+}</pre>
+      </div>
+
+      <div class="note">
+        <span class="note-icon">⚠️</span>
+        <span>namespace の <strong>OutlookHeaderAddIn</strong> はプロジェクト作成時の名前と一致させてください。異なる場合は書き換えが必要です。</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <div class="step-title">キーワード一覧（カスタマイズ箇所）</div>
+    </div>
+    <div class="step-body">
+      <p>コード上部の Dictionary に追加・変更することでキーワードを自由にカスタマイズできます。</p>
+      <table class="kw-table">
+        <tr>
+          <th>件名キーワード</th>
+          <th>X-Mail-Category の値</th>
+          <th>X-Keyword-Source の値</th>
+        </tr>
+        <tr>
+          <td>社外秘</td>
+          <td><span class="tag">confidential</span></td>
+          <td><span class="tag">社外秘</span></td>
+        </tr>
+        <tr>
+          <td>重要</td>
+          <td><span class="tag">important</span></td>
+          <td><span class="tag">重要</span></td>
+        </tr>
+        <tr>
+          <td>請求書</td>
+          <td><span class="tag">invoice</span></td>
+          <td><span class="tag">請求書</span></td>
+        </tr>
+        <tr>
+          <td>URGENT</td>
+          <td><span class="tag">urgent</span></td>
+          <td><span class="tag">URGENT</span></td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">3</div>
+      <div class="step-title">デバッグ実行</div>
+    </div>
+    <div class="step-body">
+      <p>F5 キーでデバッグ開始 → Outlookが自動起動します。件名に「社外秘」などを入力してメールを送信し、受信側でヘッダーを確認します。</p>
+      <div class="code-block">
+        <div class="code-toolbar">
+          <span class="code-lang">ヘッダー確認手順</span>
+        </div>
+        <pre>受信メールを開く
+→ ファイル → プロパティ
+→「インターネットヘッダー」欄を確認
+
+期待する出力：
+X-Mail-Category: confidential
+X-Keyword-Source: 社外秘</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4 -->
+  <div class="step">
+    <div class="step-header">
+      <div class="step-num">4</div>
+      <div class="step-title">社内配布（ClickOnce）</div>
+    </div>
+    <div class="step-body">
+      <p>ビルド構成を Release に変更後、以下の手順で発行します。</p>
+      <div class="code-block">
+        <div class="code-toolbar">
+          <span class="code-lang">発行手順</span>
+        </div>
+        <pre>1. ビルド → 構成マネージャー → Release に変更
+2. プロジェクト右クリック → 発行
+3. 発行先：ネットワーク共有フォルダ or ローカル
+4. ユーザーは setup.exe を実行してインストール</pre>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function copyCode(btn) {
+  const pre = btn.closest('.code-block').querySelector('pre');
+  // HTMLエンティティをデコードして純粋なテキストを取得
+  const text = pre.innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.classList.add('copied');
+    btn.innerHTML = '<span>✅</span> コピー完了';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.innerHTML = '<span>📋</span> コピー';
+    }, 2000);
+  });
+}
+</script>
+</body>
+</html>
